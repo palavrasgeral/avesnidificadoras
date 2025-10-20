@@ -1,0 +1,9 @@
+# Ignore common OS and editor files plus packaged zip
+birds.zip
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.env
+dist/
+__pycache__/

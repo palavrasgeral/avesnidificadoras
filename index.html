@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Wordle das Aves!</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐦</text></svg>">
+    <style>
+        /* Autocomplete suggestion styles */
+        #birdSuggestions {
+            background-color: rgba(242,242,242,0.9); /* light grey with 90% opacity */
+            border-radius: 8px;
+            border: 1px solid #d9d9d9;
+            padding: 4px 0;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        #birdSuggestions div[role="option"] {
+            padding: 8px 12px;
+            color: #222;
+        }
+        #birdSuggestions div[role="option"]:hover {
+            background: #e0e0e0;
+        }
+        body { 
+            font-family: Arial, sans-serif; 
+            max-width: 600px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            text-align: center; 
+        }
+        button { 
+            padding: 10px 20px; 
+            font-size: 16px; 
+            margin: 10px; 
+            cursor: pointer;
+            background-color: white;
+            color: black;
+            border: 1px solid #000;
+            border-radius: 4px;
+        }
+        
+        .main-button {
+            padding: 12px 24px;
+            font-size: 18px;
+            margin: 15px;
+            cursor: pointer;
+            background-color: white;
+            color: black;
+            border: 2px solid #333;
+            border-radius: 8px;
+            transition: background-color 0.3s ease;
+            font-weight: bold;
+        }
+        
+        .main-button:hover {
+            background-color: #ffebee;
+        }
+        
+        .rules-text {
+            max-width: 500px;
+            margin: 20px auto;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 16px;
+            line-height: 1.5;
+            color: #333;
+        }
+        
+        .sequence-progress {
+            max-width: 500px;
+            margin: 20px auto;
+            padding: 15px;
+            background-color: #e8f5e8;
+            border: 2px solid #4CAF50;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.4;
+            color: #2E7D32;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background-color: #ddd;
+            border-radius: 10px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background-color: #4CAF50;
+            transition: width 0.3s ease;
+        }
+        
+        .reset-btn {
+            background-color: #f44336;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+        
+        .reset-btn:hover {
+            background-color: #d32f2f;
+        }
+        
+        /* Hover effect for specific bird button */
+        #specificBirdSection button:hover {
+            background-color: #ffebee;
+        }
+        
+        #waveform { 
+            margin: 20px 0; 
+            border: 1px solid #ccc; 
+        }
+
+    </style>
+</head>
+<body>
+    <h1>Wordle das Aves Nidificantes em Portugal!</h1>
+    <hr>
+    <button onclick="comecar()" class="main-button">Jogar Wordle Aleatório!</button>
+    
+    <p class="rules-text">
+        Neste Wordle, tem 5 oportunidades para adivinhar o nome da Ave em jogo, mas não se preocupe, pode ouvir e ver a Ave em questão!
+    </p>
+    
+    <button onclick="jogarSequencia()" class="main-button">Jogar em Sequência</button>
+    
+    <div id="sequenceProgressDisplay" class="sequence-progress" style="display: none;">
+        <strong>Progresso da Sequência</strong><br>
+        <span id="progressText">Ave 1 de 241</span>
+        <div class="progress-bar">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="statsText">Aves completas: 0 | 0% completo</div>
+        <button class="reset-btn" onclick="resetSequenceProgress()">Reiniciar Sequência</button>
+    </div>
+    
+    <div id="specificBirdSection" style="margin-top: 20px; position: relative;">
+    <!-- Suggestion box (appears above input) -->
+    <div id="birdSuggestions" aria-hidden="true" style="position: absolute; left: 0; right: auto; bottom: auto; z-index: 1000; display: none;"></div>
+        <input type="text" id="specificBirdInput" placeholder="Digite o nome da ave ou número (1-241)..." style="width: 280px; padding: 8px; margin-right: 10px;">
+        <button onclick="startWithSpecificBird()">Jogar com Ave Específica</button>
+    </div>
+    
+
+    
+    <script src="birds-data.js"></script>
+    <script>
+    // Shim: if birds-data.js defined ALL_BIRDS in local scope, expose it on window
+    try {
+        if (typeof ALL_BIRDS !== 'undefined' && (!window.ALL_BIRDS || window.ALL_BIRDS.length === 0)) {
+            window.ALL_BIRDS = ALL_BIRDS;
+            console.log('Shim: exposed ALL_BIRDS on window (length=' + (window.ALL_BIRDS && window.ALL_BIRDS.length) + ')');
+        }
+    } catch (e) {
+        console.warn('Shim: could not expose ALL_BIRDS', e);
+    }
+    </script>
+    <script>
+        // Fix Portuguese character encoding issues
+        function fixPortugueseChars(text) {
+            return text
+                .replace(/Ã¡/g, 'á')  // fix á
+                .replace(/Ã©/g, 'é')  // fix é  
+                .replace(/Ã­/g, 'í')  // fix í
+                .replace(/Ã³/g, 'ó')  // fix ó
+                .replace(/Ãº/g, 'ú')  // fix ú
+                .replace(/Ã§/g, 'ç')  // fix ç
+                .replace(/Ã£/g, 'ã')  // fix ã
+                .replace(/Ãµ/g, 'õ')  // fix õ
+                .replace(/Ã /g, 'à')  // fix à
+                .replace(/Ã¢/g, 'â')  // fix â
+                .replace(/Ãª/g, 'ê')  // fix ê
+                .replace(/Ã´/g, 'ô');  // fix ô
+        }
+
+        // Helper function for navigation
+        function navigateToGame(bird, gameMode, sequencePosition = null) {
+            localStorage.setItem('selectedBird', JSON.stringify(bird));
+            localStorage.setItem('gameMode', gameMode);
+            if (sequencePosition !== null) {
+                localStorage.setItem('sequencePosition', sequencePosition.toString());
+            }
+            window.location.href = 'wordle.html';
+        }
+
+        function getBirdBySequence(sequenceNumber) {
+            return ALL_BIRDS.find(bird => bird.sequenceNumber === sequenceNumber);
+        }
+        
+        function startWithSpecificBird() {
+            const input = document.getElementById('specificBirdInput').value.trim();
+            if (!input) {
+                alert('Por favor, digite o nome da ave ou número (1-241)!');
+                return;
+            }
+            
+            let foundBird = null;
+            
+            // Check if input is a number (1-241)
+            const inputNumber = parseInt(input);
+            if (!isNaN(inputNumber) && inputNumber >= 1 && inputNumber <= 241) {
+                // Find bird by sequence number
+                foundBird = ALL_BIRDS.find(bird => bird.sequenceNumber === inputNumber);
+            } else {
+                    // Find the bird by name using normalization so spaces/hyphens and accents are treated equivalently
+                    const birdNameRaw = input;
+                    function normalizeForMatch(s) {
+                        return String(s || '')
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')    // remove accents
+                            .replace(/[’']/g, '-')               // normalize apostrophes to hyphen
+                            .replace(/[-–—_]+/g, ' ')            // treat hyphens/dashes/underscores as spaces
+                            .replace(/\s+/g, ' ')               // collapse spaces
+                            .trim()
+                            .toLowerCase();
+                    }
+                    const targetVariants = new Set();
+                    targetVariants.add(normalizeForMatch(birdNameRaw));
+                    // also try replacing spaces with hyphens explicitly
+                    targetVariants.add(normalizeForMatch(birdNameRaw.replace(/\s+/g, '-')));
+
+                    foundBird = ALL_BIRDS.find(bird => {
+                        const commonNorm = normalizeForMatch(bird.commonName);
+                        const nameNorm = normalizeForMatch(bird.name);
+                        for (const v of targetVariants) {
+                            if (commonNorm === v || nameNorm === v) return true;
+                        }
+                        return false;
+                    });
+            }
+            
+            if (!foundBird) {
+                if (!isNaN(inputNumber)) {
+                    alert(`Ave número ${inputNumber} não encontrada! Use um número entre 1 e 241.`);
+                } else {
+                    alert(`Ave "${input}" não encontrada! Verifique o nome e tente novamente.`);
+                }
+                return;
+            }
+            
+            // Navigate to game with specific bird
+            navigateToGame(foundBird, 'specific');
+        }
+        
+        function comecar() {
+            console.log('Jogar Wordle button clicked!');
+            try {
+                // Get random bird
+                const randomIndex = Math.floor(Math.random() * ALL_BIRDS.length);
+                const selectedBird = ALL_BIRDS[randomIndex];
+                console.log('Selected random bird:', selectedBird.commonName);
+                
+                // Navigate to game with random bird
+                navigateToGame(selectedBird, 'random');
+            
+            } catch (error) {
+                console.error('Error in comecar():', error);
+                alert('Error loading bird: ' + error.message);
+            }
+        }
+        
+        function jogarSequencia() {
+            console.log('Jogar em Sequência button clicked!');
+            try {
+                // Get or initialize sequence progress
+                const sequenceData = getSequenceProgress();
+                const nextBirdNumber = sequenceData.currentPosition;
+                
+                console.log(`Starting sequence mode at bird #${nextBirdNumber}`);
+                
+                // Find bird by sequence number
+                const selectedBird = getBirdBySequence(nextBirdNumber);
+                
+                if (!selectedBird) {
+                    alert(`Erro: Ave #${nextBirdNumber} não encontrada!`);
+                    return;
+                }
+                
+                console.log(`Selected sequence bird #${nextBirdNumber}:`, selectedBird.commonName);
+                
+                // Navigate to game in sequence mode
+                navigateToGame(selectedBird, 'sequence', nextBirdNumber);
+            } catch (error) {
+                console.error('Error in jogarSequencia():', error);
+                alert('Error starting sequence: ' + error.message);
+            }
+        }
+        
+        // Sequence progress management functions
+        function getSequenceProgress() {
+            const stored = localStorage.getItem('sequenceProgress');
+            if (stored) {
+                return JSON.parse(stored);
+            }
+            
+            // Initialize new sequence progress
+            return {
+                currentPosition: 1,
+                completedBirds: [],
+                stats: {
+                    totalAttempts: 0,
+                    correctGuesses: 0,
+                    averageAttempts: 0,
+                    startDate: new Date().toISOString().split('T')[0]
+                }
+            };
+        }
+        
+        function updateSequenceProgress(birdNumber, completed, attempts) {
+            const progress = getSequenceProgress();
+            
+            // Update stats
+            progress.stats.totalAttempts += attempts;
+            if (completed) {
+                progress.stats.correctGuesses++;
+                if (!progress.completedBirds.includes(birdNumber)) {
+                    progress.completedBirds.push(birdNumber);
+                }
+                // Move to next bird only if completed
+                progress.currentPosition = Math.min(birdNumber + 1, 241);
+            }
+            
+            // Calculate average attempts
+            progress.stats.averageAttempts = progress.stats.totalAttempts / Math.max(progress.completedBirds.length, 1);
+            
+            // Save progress
+            localStorage.setItem('sequenceProgress', JSON.stringify(progress));
+            return progress;
+        }
+        
+        function resetSequenceProgress() {
+            if (confirm('Tem certeza que deseja reiniciar toda a sequência? Este progresso será perdido.')) {
+                localStorage.removeItem('sequenceProgress');
+                updateProgressDisplay();
+                alert('Progresso da sequência reiniciado!');
+            }
+        }
+        
+        function updateProgressDisplay() {
+            const progress = getSequenceProgress();
+            const progressDisplay = document.getElementById('sequenceProgressDisplay');
+            
+            // Always show progress display (even for first time users)
+            progressDisplay.style.display = 'block';
+            
+            // Update progress text
+            document.getElementById('progressText').textContent = 
+                `Ave ${progress.currentPosition} de 241`;
+            
+            // Update progress bar
+            const percentage = ((progress.currentPosition - 1) / 241) * 100;
+            document.getElementById('progressFill').style.width = percentage + '%';
+            
+            // Update stats text - completion rate based on total birds (241 = 100%)
+            const completionRate = Math.round((progress.completedBirds.length / 241) * 100);
+            
+            document.getElementById('statsText').textContent = 
+                `Aves completas: ${progress.completedBirds.length} | ${completionRate}% completo`;
+        }
+        
+        // Update progress display when page loads
+        window.addEventListener('load', function() {
+            updateProgressDisplay();
+            
+            // Add Enter key functionality to specific bird input
+            const specificBirdInput = document.getElementById('specificBirdInput');
+            specificBirdInput.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter' && this.value.trim() !== '') {
+                        const suggestions = document.getElementById('birdSuggestions');
+                        if (suggestions && suggestions.style.display === 'block') {
+                            const activeItem = suggestions.querySelector('[data-active="true"], .suggestion-active');
+                            if (activeItem) {
+                                e.preventDefault();
+                                specificBirdInput.value = activeItem.textContent;
+                                suggestions.style.display = 'none';
+                                return;
+                            }
+                        }
+                        startWithSpecificBird();
+                    }
+            });
+        });
+    </script>
+    <script>
+    // Complete autocomplete implementation (final version)
+    (function() {
+        function normalizeText(s) {
+            // remove accents, map apostrophes to hyphen, then treat hyphens/dashes as spaces
+            return String(s || '').normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[’']/g, '-')
+                // convert hyphens/dashes/underscores to spaces
+                .replace(/[-–—_]+/g, ' ')
+                // collapse multiple spaces to single
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+        }
+
+        function createSuggestionBox(input, suggestionsElem, names) {
+            let normalized = names.map(n => normalizeText(n));
+            suggestionsElem.setAttribute('role', 'listbox');
+            suggestionsElem.style.display = 'none';
+
+            function adjustPosition() {
+                const rect = input.getBoundingClientRect();
+                const parentRect = input.offsetParent ? input.offsetParent.getBoundingClientRect() : document.body.getBoundingClientRect();
+                suggestionsElem.style.width = rect.width + 'px';
+                // position above input
+                suggestionsElem.style.left = (rect.left - parentRect.left) + 'px';
+                suggestionsElem.style.top = (rect.top - parentRect.top - suggestionsElem.offsetHeight - 6) + 'px';
+            }
+
+            window.addEventListener('resize', adjustPosition);
+
+            function render(list, query) {
+                // Populate content first (hidden) so we can measure height, then position above input
+                suggestionsElem.innerHTML = '';
+                if (!list.length) { suggestionsElem.style.display = 'none'; return; }
+                // make visible but hidden for measurement
+                suggestionsElem.style.display = 'block';
+                suggestionsElem.style.visibility = 'hidden';
+                for (let i = 0; i < list.length; i++) {
+                    const text = list[i];
+                    const div = document.createElement('div');
+                    div.setAttribute('role', 'option');
+                    div.dataset.index = i;
+                    // highlight matched prefix by mapping normalized indices back to original string
+                    const qnorm = normalizeText(query);
+                    const tnorm = normalizeText(text);
+                    if (qnorm && tnorm.startsWith(qnorm)) {
+                        // Find how many original characters correspond to the normalized prefix
+                        let normCount = qnorm.length;
+                        // Build a mapping from normalized index to original index
+                        let normIdx = 0;
+                        let origEnd = 0;
+                        for (let oi = 0; oi < text.length && normIdx < normCount; oi++) {
+                            const ch = text[oi];
+                            const nch = normalizeText(ch);
+                            if (nch.length === 0) continue; // skip characters that normalize away
+                            // nch may be multiple chars in rare cases, so advance normIdx by nch.length
+                            normIdx += nch.length;
+                            origEnd = oi + 1;
+                        }
+                        const prefix = text.slice(0, origEnd);
+                        const rest = text.slice(origEnd);
+                        div.innerHTML = '<span style="font-weight:700">' + escapeHtml(prefix) + '</span>' + escapeHtml(rest);
+                    } else {
+                        div.textContent = text;
+                    }
+                    div.style.padding = '6px 10px';
+                    div.style.cursor = 'pointer';
+                    div.addEventListener('mousedown', function(e) { e.preventDefault(); input.value = text; suggestionsElem.style.display = 'none'; input.focus(); });
+                    suggestionsElem.appendChild(div);
+                }
+                // adjust width and compute position above input
+                const rect = input.getBoundingClientRect();
+                const parentRect = input.offsetParent ? input.offsetParent.getBoundingClientRect() : document.body.getBoundingClientRect();
+                suggestionsElem.style.width = rect.width + 'px';
+                suggestionsElem.style.left = (rect.left - parentRect.left) + 'px';
+                // now that content exists, measure height and position above
+                const height = suggestionsElem.offsetHeight || suggestionsElem.scrollHeight || 0;
+                suggestionsElem.style.top = (rect.top - parentRect.top - height - 6) + 'px';
+                suggestionsElem.style.visibility = 'visible';
+            }
+
+            let active = -1;
+            function setActive(i) {
+                const items = suggestionsElem.children;
+                if (!items.length) return;
+                if (active >= 0 && items[active]) {
+                    items[active].style.background = '';
+                    items[active].removeAttribute('data-active');
+                    items[active].classList.remove('suggestion-active');
+                }
+                active = i;
+                if (active < 0) active = items.length - 1;
+                if (active >= items.length) active = 0;
+                items[active].style.background = '#e6f7ff';
+                items[active].setAttribute('data-active', 'true');
+                items[active].classList.add('suggestion-active');
+                items[active].scrollIntoView({ block: 'nearest' });
+            }
+
+            // debounce
+            let debounceTimer = null;
+            input.addEventListener('input', function() {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    const q = normalizeText(this.value.trim());
+                    if (!q) { suggestionsElem.style.display = 'none'; return; }
+                    const matches = [];
+                    for (let i = 0; i < normalized.length; i++) {
+                        if (normalized[i].startsWith(q)) matches.push(names[i]);
+                    }
+                    active = -1;
+                    render(matches, this.value.trim());
+                }, 120);
+            });
+
+            input.addEventListener('keydown', function(e) {
+                const items = suggestionsElem.children;
+                if (!items.length || suggestionsElem.style.display === 'none') return;
+                if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+                else if (e.key === 'Enter') {
+                    if (active >= 0 && items[active]) { e.preventDefault(); input.value = items[active].textContent; suggestionsElem.style.display = 'none'; }
+                } else if (e.key === 'Escape') { suggestionsElem.style.display = 'none'; }
+            });
+
+            input.addEventListener('blur', function() { setTimeout(() => { suggestionsElem.style.display = 'none'; }, 120); });
+            input.addEventListener('focus', function() { if (this.value.trim()) this.dispatchEvent(new Event('input')); });
+
+            return { render };
+        }
+
+        function escapeHtml(s) { return String(s).replace(/[&<>\"']/g, function(c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[c]; }); }
+
+        // Wait for ALL_BIRDS
+        let tries = 0;
+        (function waitFor() {
+            tries++;
+            if (typeof ALL_BIRDS !== 'undefined' && Array.isArray(ALL_BIRDS) && ALL_BIRDS.length) {
+                const names = ALL_BIRDS.map(b => b.commonName || '').filter(Boolean);
+                const input = document.getElementById('specificBirdInput');
+                const suggestions = document.getElementById('birdSuggestions');
+                if (input && suggestions) {
+                    createSuggestionBox(input, suggestions, names);
+                    console.log('Autocomplete ready,', names.length, 'names');
+                    return;
+                }
+            }
+            if (tries < 200) setTimeout(waitFor, 50);
+            else console.warn('Autocomplete: ALL_BIRDS not found');
+        })();
+    })();
+    </script>
+</body>
+</html>
